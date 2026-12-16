@@ -1,0 +1,78 @@
+import { API_USER_AGENT, LANG } from '../config';
+import { parsePages, parseSuggestions, pickRelated, type Suggestion, type WikiPage } from './parse';
+import { pickSeed } from './seeds';
+
+export class WikiError extends Error {
+  kind: 'network' | 'http' | 'empty';
+  constructor(kind: WikiError['kind'], message: string) {
+    super(message);
+    this.name = 'WikiError';
+    this.kind = kind;
+  }
+}
+
+export function apiUrl(lang: string, params: Record<string, string>): string {
+  const all: Record<string, string> = { action: 'query', format: 'json', formatversion: '2', origin: '*', ...params };
+  const qs = Object.entries(all)
+    .map(([k, v]) => `${k}=${k === 'origin' ? v : encodeURIComponent(v)}`)
+    .join('&');
+  return `https://${lang}.wikipedia.org/w/api.php?${qs}`;
+}
+
+/** What every topic request asks for: a short description, a three-sentence intro and the url. */
+const PAGE_PROPS = {
+  prop: 'description|extracts|info|pageprops',
+  exintro: '1',
+  explaintext: '1',
+  exsentences: '3',
+  inprop: 'url',
+  ppprop: 'disambiguation',
+};
+
+async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal, headers: { 'Api-User-Agent': API_USER_AGENT } });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new WikiError('network', "Can't reach Wikipedia right now.");
+  }
+  if (!res.ok) throw new WikiError('http', `Wikipedia answered ${res.status}.`);
+  try {
+    return await res.json();
+  } catch {
+    throw new WikiError('http', 'Wikipedia sent something unreadable.');
+  }
+}
+
+export async function searchTitles(q: string, signal?: AbortSignal, lang = LANG): Promise<Suggestion[]> {
+  const query = q.trim();
+  if (!query) return [];
+  const json = await getJson(
+    apiUrl(lang, { generator: 'prefixsearch', gpssearch: query, gpslimit: '8', gpsnamespace: '0', redirects: '1', prop: 'description|pageprops', ppprop: 'disambiguation' }),
+    signal,
+  );
+  return parseSuggestions(json);
+}
+
+export async function fetchTopic(title: string, signal?: AbortSignal, lang = LANG): Promise<WikiPage> {
+  const [page] = parsePages(await getJson(apiUrl(lang, { titles: title, redirects: '1', ...PAGE_PROPS }), signal), lang);
+  if (!page) throw new WikiError('empty', `Wikipedia has no article called ${title}.`);
+  return page;
+}
+
+export async function fetchRelated(title: string, exclude: Set<string>, signal?: AbortSignal, lang = LANG): Promise<WikiPage[]> {
+  const json = await getJson(
+    apiUrl(lang, { generator: 'search', gsrsearch: `morelike:${title}`, gsrnamespace: '0', gsrlimit: '20', exlimit: '20', ...PAGE_PROPS }),
+    signal,
+  );
+  return pickRelated(parsePages(json, lang), { self: title, exclude });
+}
+
+export async function randomTopic(recent: string[], lang = LANG): Promise<WikiPage> {
+  if (lang === 'en') return fetchTopic(pickSeed(recent));
+  const json = await getJson(apiUrl(lang, { generator: 'random', grnnamespace: '0', grnlimit: '10', ...PAGE_PROPS, exlimit: '10' }));
+  const pages = parsePages(json, lang).filter((p) => !p.disambiguation);
+  if (!pages.length) throw new WikiError('empty', 'Wikipedia sent no random article.');
+  return pages.reduce((a, b) => (b.length > a.length ? b : a));
+}
