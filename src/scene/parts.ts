@@ -33,7 +33,7 @@ export function createSky(count = 8000) {
     stars.push({
       pos: [gauss() * 240, gauss() * 120, gauss() * 240],
       color: base.clone().multiplyScalar(0.3 + r() * 0.7),
-      size: 0.12 + r() * r() * 0.5,
+      size: 0.2 + r() * r() * 0.85,
       seed: r(),
     });
   }
@@ -51,25 +51,29 @@ function circle(centre: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, radiu
   }
 }
 
-export type Orbit = { parent: Vec3; star: Vec3; axis: Vec3; color: THREE.Color };
+export type Orbit = { star: Vec3; ring: { centre: Vec3; normal: Vec3 }; color: THREE.Color };
 
-/** Engraved orbits: one hairline circle per star around its parent, all in one draw. */
+/**
+ * Engraved orbits, Cellarius style: each star gets a circle in the plane of its siblings' ring,
+ * centred on the ring's axis and passing exactly through the star. Siblings make one band of
+ * close concentric hairlines. All in one draw.
+ */
 export function orbitGeometry(orbits: Orbit[]): THREE.BufferGeometry {
   const pts: number[] = [], cols: number[] = [];
-  const p = new THREE.Vector3(), s = new THREE.Vector3(), axis = new THREE.Vector3();
+  const star = new THREE.Vector3(), centre = new THREE.Vector3(), normal = new THREE.Vector3();
   for (const o of orbits) {
-    p.fromArray(o.parent);
-    s.fromArray(o.star);
-    axis.fromArray(o.axis);
-    const radius = s.distanceTo(p);
+    star.fromArray(o.star);
+    normal.fromArray(o.ring.normal).normalize();
+    centre.fromArray(o.ring.centre);
+    const d = star.clone().sub(centre);
+    const onAxis = centre.clone().addScaledVector(normal, d.dot(normal));
+    const radial = star.clone().sub(onAxis);
+    const radius = radial.length();
     if (radius < 1e-3) continue;
-    const u = s.clone().sub(p).normalize();
-    let n = new THREE.Vector3().crossVectors(u, axis);
-    if (n.lengthSq() < 1e-4) n = new THREE.Vector3().crossVectors(u, new THREE.Vector3(0, 1, 0));
-    n.normalize();
-    const v = new THREE.Vector3().crossVectors(n, u).normalize();
+    const u = radial.normalize();
+    const v = new THREE.Vector3().crossVectors(normal, u).normalize();
     const before = pts.length;
-    circle(p, u, v, radius, 96, pts);
+    circle(onAxis, u, v, radius, 128, pts);
     for (let i = before; i < pts.length; i += 3) cols.push(o.color.r, o.color.g, o.color.b);
   }
   const g = new THREE.BufferGeometry();

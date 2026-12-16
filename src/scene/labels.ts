@@ -11,7 +11,7 @@ const SPOKEN: Record<LabelRole, string> = {
 
 export type LabelSpot = { id: string; x: number; y: number; offset: number; alpha: number; behind: boolean };
 
-type Entry = { el: HTMLButtonElement; title: string; role: LabelRole; width: number };
+type Entry = { el: HTMLButtonElement; title: string; role: LabelRole; loading: boolean; width: number };
 
 /**
  * Star names as real buttons over the canvas: clickable, focusable, read out by screen readers.
@@ -31,7 +31,7 @@ export class LabelLayer {
   }
 
   /** Makes the set of labels match `items`, in tab order. */
-  sync(items: { id: string; title: string; role: LabelRole }[]) {
+  sync(items: { id: string; title: string; role: LabelRole; loading?: boolean }[]) {
     const keep = new Set(items.map((i) => i.id));
     for (const [id, e] of this.entries) if (!keep.has(id)) { e.el.remove(); this.entries.delete(id); }
     const sorted = [...items].sort((a, b) => PRIORITY[a.role] - PRIORITY[b.role]);
@@ -44,21 +44,30 @@ export class LabelLayer {
         el.addEventListener('click', () => this.onPick(item.id));
         el.addEventListener('pointerenter', () => this.onHover(item.id));
         el.addEventListener('pointerleave', () => this.onHover(null));
-        e = { el, title: '', role: item.role, width: 0 };
+        e = { el, title: '', role: item.role, loading: false, width: 0 };
         this.entries.set(item.id, e);
       }
-      if (e.title !== item.title || e.role !== item.role) {
+      const loading = !!item.loading;
+      if (e.title !== item.title || e.role !== item.role || e.loading !== loading) {
         e.el.textContent = item.title;
         e.el.dataset.role = item.role;
+        if (loading) e.el.dataset.loading = 'true';
+        else delete e.el.dataset.loading;
         e.el.setAttribute('aria-label', `${item.title}, ${SPOKEN[item.role]}`);
         e.title = item.title;
         e.role = item.role;
+        e.loading = loading;
         e.width = 0;
       }
       if (e.el.parentNode !== this.host || e.el !== this.host.lastElementChild) {
         if (document.activeElement !== e.el) this.host.append(e.el);
       }
     }
+  }
+
+  /** Puts keyboard focus back on a star's name. */
+  focus(id: string) {
+    this.entries.get(id)?.el.focus({ preventScroll: true });
   }
 
   ids() {
@@ -79,12 +88,18 @@ export class LabelLayer {
       const left: [number, number, number, number] = [s.x - s.offset - w, s.y - h / 2, w, h];
       const fits = (b: [number, number, number, number]) => b[0] >= 4 && b[0] + b[2] <= viewport.width - 4 && !taken.some((t) => b[0] < t[0] + t[2] && b[0] + b[2] > t[0] && b[1] < t[1] + t[3] && b[1] + b[3] > t[1]);
       let box = fits(right) ? right : fits(left) ? left : null;
-      if (!box && PRIORITY[e.role] <= PRIORITY.current) box = right; // the selected and current star always say their name
+      let side = box === left ? 'left' : 'right';
+      if (!box && PRIORITY[e.role] <= PRIORITY.current) {
+        // the selected and current star always say their name: centred under the star, kept on screen
+        const x = Math.min(Math.max(4, s.x - w / 2), viewport.width - w - 4);
+        box = [x, s.y + s.offset - h / 2, w, h];
+        side = 'below';
+      }
       if (!box) { this.hide(e); continue; }
       taken.push(box);
       e.el.style.visibility = 'visible';
       e.el.style.opacity = s.alpha.toFixed(2);
-      e.el.dataset.side = box === left ? 'left' : 'right';
+      e.el.dataset.side = side;
       e.el.style.transform = `translate3d(${box[0].toFixed(1)}px, ${box[1].toFixed(1)}px, 0)`;
     }
   }

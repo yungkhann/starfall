@@ -113,3 +113,15 @@ describe('reset', () => {
     expect(run(exploring(), { type: 'reset' })).toEqual(initialState);
   });
 });
+
+describe('restoring a saved map', () => {
+  it('asks again for the neighbours of a current star that has none yet', () => {
+    const s = run(initialState, { type: 'restore', hole: moonHole() });
+    expect(s.phase).toBe('exploring');
+    expect(s.loadingId).toBe('moon');
+  });
+
+  it('asks for nothing when the current star is already charted', () => {
+    expect(exploring().loadingId).toBeNull();
+  });
+});

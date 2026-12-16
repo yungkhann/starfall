@@ -57,7 +57,8 @@ function applyChildren(s: AppState, id: string, pages: WikiPage[]): AppState {
 export function reducer(s: AppState, a: Action): AppState {
   switch (a.type) {
     case 'restore':
-      return { ...initialState, phase: 'exploring', hole: a.hole };
+      // a map saved while its newest star was still loading asks again
+      return { ...initialState, phase: 'exploring', hole: a.hole, loadingId: isExplored(a.hole, a.hole.currentId) ? null : a.hole.currentId };
     case 'startRequested':
       return { ...s, phase: 'starting', startError: null };
     case 'startFailed':

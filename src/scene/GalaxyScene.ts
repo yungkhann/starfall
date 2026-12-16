@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { childRing, growthAxis, layoutGalaxy, type Vec3 } from '../layout/galaxy';
+import { childRing, LAYOUT, layoutGalaxy, type Vec3 } from '../layout/galaxy';
 import { inOutCubic, outCubic, outExpo, span } from '../lib/ease';
 import { childrenOf, has, trail, type Hole } from '../model/hole';
 import { LabelLayer, type LabelRole, type LabelSpot } from './labels';
@@ -25,14 +25,14 @@ const LOOK: Record<Role, { r: number; ink: THREE.Color; ink2: THREE.Color; densi
 const FLY_MS = 900;
 const STAGGER_MS = 70;
 const FOV = 48;
-const LANDING_VIEW = new THREE.Vector3(0, 46, 170);
+const LANDING_VIEW = new THREE.Vector3(0, 34, 92);
 
 const v3 = (a: Vec3) => new THREE.Vector3(a[0], a[1], a[2]);
 
 type Warp = {
   id: string; t0: number; dur: number;
   startPos: THREE.Vector3; startTarget: THREE.Vector3; skim: THREE.Vector3; endPos: THREE.Vector3; endTarget: THREE.Vector3;
-  emitted: Set<'slam' | 'spawn' | 'done'>; lastPos: THREE.Vector3;
+  emitted: Set<'slam' | 'spawn' | 'done'>;
 };
 
 export class GalaxyScene {
@@ -69,6 +69,10 @@ export class GalaxyScene {
   private frameTimes: number[] = [];
   private last = performance.now();
   private pointer: { x: number; y: number; moved: boolean } | null = null;
+  /** The current picture shift in pixels (see applyShift). */
+  private shift = new THREE.Vector2(-0.21 * window.innerWidth, 0);
+  /** Dev only: pins the running warp at one moment, for screenshots. */
+  private freezeT: number | null = null;
   private down: { x: number; y: number; t: number } | null = null;
   private readonly events: SceneEvents;
   private readonly host: HTMLElement;
@@ -91,9 +95,9 @@ export class GalaxyScene {
     this.camera.position.copy(LANDING_VIEW);
 
     this.giant = createGrainSpheres(1, COLOR.ink, [64, 48]);
-    setInks(this.giant, 0, COLOR.paper.clone().multiplyScalar(0.55), COLOR.ink.clone().lerp(COLOR.paper, 0.05), 0.32);
+    this.setGiantDensity(0.28);
     this.giant.count = 1;
-    this.giant.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(-260, -90, -420), new THREE.Quaternion(), new THREE.Vector3(150, 150, 150)));
+    this.giant.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(262, -440, -383), new THREE.Quaternion(), new THREE.Vector3(200, 200, 200)));
     this.giant.frustumCulled = false;
 
     this.spheres = createGrainSpheres(512, COLOR.ink);
@@ -106,11 +110,16 @@ export class GalaxyScene {
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerleave', this.onPointerLeave);
+    this.showLandingChart();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
     this.renderer.setAnimationLoop(this.frame);
-    if (import.meta.env.DEV) (window as unknown as { __rhStats: () => unknown }).__rhStats = () => this.stats();
+    if (import.meta.env.DEV) {
+      const w = window as unknown as { __rhStats: () => unknown; __rhWarpAt: (t: number | null) => void };
+      w.__rhStats = () => this.stats();
+      w.__rhWarpAt = (t) => { this.freezeT = t; };
+    }
   }
 
   // ---- public API -------------------------------------------------------
@@ -130,8 +139,17 @@ export class GalaxyScene {
       this.orbits.geometry = new THREE.BufferGeometry();
       this.ringFor = null;
       this.labels.sync([]);
+      this.warp = null;
+      this.glide = null;
+      this.controls.enabled = true;
+      this.controls.target.set(0, 0, 0);
+      this.camera.position.copy(LANDING_VIEW);
+      this.camera.fov = FOV;
+      this.camera.updateProjectionMatrix();
+      this.showLandingChart();
       return;
     }
+    if (!prev) this.setGiantDensity(0.17);
     if (!prev || prev.nextSeq !== hole.nextSeq || prev.rootId !== hole.rootId) this.positions = layoutGalaxy(hole);
     const now = performance.now();
     const ids = Object.values(hole.stars).sort((a, b) => a.seq - b.seq).map((s) => s.id);
@@ -196,10 +214,14 @@ export class GalaxyScene {
       id, t0: performance.now(), dur: this.reduced ? 1 : WARP_MS, startPos, startTarget, endTarget,
       skim: endTarget.clone().addScaledVector(fromTarget, radius * 1.7),
       endPos: endTarget.clone().addScaledVector(viewDir, this.viewDistance()),
-      emitted: new Set(), lastPos: startPos.clone(),
+      emitted: new Set(),
     };
     this.controls.enabled = false;
     this.controls.autoRotate = false;
+  }
+
+  focusLabel(id: string) {
+    this.labels.focus(id);
   }
 
   setReducedMotion(v: boolean) {
@@ -241,6 +263,41 @@ export class GalaxyScene {
     this.scene.add(bigger);
   }
 
+  /** The giant is a backdrop: full on the landing, quieter once there are stars to read. */
+  private setGiantDensity(d: number) {
+    setInks(this.giant, 0, COLOR.paper.clone().multiplyScalar(0.55), COLOR.ink.clone().lerp(COLOR.paper, 0.05), d);
+    flagInks(this.giant);
+  }
+
+  private showLandingChart() {
+    this.setGiantDensity(0.28);
+    this.ringFor = null;
+    this.ringBorn = performance.now();
+    this.degree.ring.geometry.dispose();
+    this.degree.ring.geometry = degreeRingGeometry(LAYOUT.ringRadius + 2.2);
+    this.degree.holder.position.set(0, 0, 0);
+    this.degree.holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v3(LAYOUT.rootAxis).normalize());
+  }
+
+  /**
+   * Shifts the picture, in pixels, so what matters sits in the free part of the screen:
+   * the landing chart right of the copy, a selected star beside the card (above the sheet on a phone).
+   */
+  private applyShift(dt: number) {
+    const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1;
+    const phone = w <= 640;
+    let tx = 0, ty = 0;
+    if (!this.hole) { if (phone) ty = 0.2 * h; else tx = -0.21 * w; }
+    else if (this.view.selectedId && !this.warp) { if (phone) ty = 0.28 * h; else tx = Math.min(206, w * 0.16); }
+    const k = this.reduced ? 1 : Math.min(1, dt / 420);
+    this.shift.x += (tx - this.shift.x) * k;
+    this.shift.y += (ty - this.shift.y) * k;
+    if (Math.abs(this.shift.x - tx) < 0.5) this.shift.x = tx;
+    if (Math.abs(this.shift.y - ty) < 0.5) this.shift.y = ty;
+    if (this.shift.x === 0 && this.shift.y === 0) { if (this.camera.view?.enabled) this.camera.clearViewOffset(); }
+    else this.camera.setViewOffset(w, h, this.shift.x, this.shift.y, w, h);
+  }
+
   private viewDistance() {
     const aspect = this.camera.aspect || 1;
     const tanHalf = Math.tan((FOV / 2) * (Math.PI / 180));
@@ -274,7 +331,7 @@ export class GalaxyScene {
       if (!star?.parentId) continue;
       const role = this.roles.get(id);
       const color = role === 'trail' || role === 'current' ? COLOR.orange.clone().multiplyScalar(0.75) : COLOR.paper.clone().multiplyScalar(id === this.view.selectedId ? 0.4 : 0.16);
-      orbits.push({ parent: this.positions[star.parentId], star: this.positions[id], axis: growthAxis(hole, this.positions, star.parentId), color });
+      orbits.push({ star: this.positions[id], ring: childRing(hole, this.positions, star.parentId), color });
     }
     this.orbits.geometry.dispose();
     this.orbits.geometry = orbitGeometry(orbits);
@@ -291,7 +348,7 @@ export class GalaxyScene {
     const want = new Set<string>([hole.currentId, ...childrenOf(hole, hole.currentId), ...trail(hole)]);
     if (this.view.selectedId) want.add(this.view.selectedId);
     if (this.hoveredId && has(hole.stars, this.hoveredId)) want.add(this.hoveredId);
-    this.labels.sync([...want].filter((id) => has(hole.stars, id)).map((id) => ({ id, title: hole.stars[id].title, role: this.labelRole(id) })));
+    this.labels.sync([...want].filter((id) => has(hole.stars, id)).map((id) => ({ id, title: hole.stars[id].title, role: this.labelRole(id), loading: id === this.view.loadingId })));
   }
 
   private setHovered(id: string | null) {
@@ -354,17 +411,16 @@ export class GalaxyScene {
 
   private runWarp(now: number) {
     const w = this.warp!;
-    const f = warpFrame((now - w.t0) / w.dur);
-    const t = Math.min(1, (now - w.t0) / w.dur);
+    const t = this.freezeT ?? Math.min(1, (now - w.t0) / w.dur);
+    const f = warpFrame(t);
     this.controls.target.lerpVectors(w.startTarget, w.endTarget, inOutCubic(span(t, 0, 0.45)));
     if (!f.spawn) this.camera.position.lerpVectors(w.startPos, w.skim, f.travel);
     else this.camera.position.lerpVectors(w.skim, w.endPos, f.burst);
     this.camera.lookAt(this.controls.target);
     this.camera.fov = f.fov;
     this.camera.updateProjectionMatrix();
-    const vel = this.camera.position.clone().sub(w.lastPos);
-    if (vel.lengthSq() > 1e-6) this.sky.material.uniforms.uDir.value.copy(vel.normalize());
-    w.lastPos.copy(this.camera.position);
+    const toTarget = w.endTarget.clone().sub(this.camera.position);
+    if (toTarget.lengthSq() > 1e-6) this.sky.material.uniforms.uDir.value.copy(toTarget.normalize());
     for (const e of ['slam', 'spawn', 'done'] as const) {
       if (f[e] && !w.emitted.has(e)) {
         w.emitted.add(e);
@@ -384,6 +440,7 @@ export class GalaxyScene {
     const dt = now - this.last;
     this.last = now;
     this.adaptResolution(dt);
+    this.applyShift(dt);
     const time = this.reduced ? 0 : now / 1000;
 
     let blur = 0, labelAlpha = 1;
@@ -431,7 +488,7 @@ export class GalaxyScene {
     const ringK = this.reduced ? 1 : outExpo(span(now - this.ringBorn, 0, 1100));
     this.degree.ring.scale.setScalar(0.4 + 0.6 * ringK);
     this.degree.ring.rotation.y = time * 0.02;
-    this.degree.ring.material.opacity = 0.3 * ringK * (this.hole ? 1 - blur : 0);
+    this.degree.ring.material.opacity = (this.hole ? 0.3 : 0.42) * ringK * (1 - blur);
     this.orbits.material.opacity = (this.reduced ? 1 : span(now - this.orbitsBorn, 200, 900)) * (1 - blur);
 
     // the selection reticle
@@ -448,7 +505,7 @@ export class GalaxyScene {
     u.uTime.value = time;
     u.uPx.value = this.renderer.getPixelRatio();
     this.renderer.getDrawingBufferSize(u.uRes.value);
-    u.uWarp.value = blur;
+    u.uWarp.value = blur * 0.6;
     this.spheres.material.uniforms.uCell.value = Math.max(1, this.renderer.getPixelRatio() * 0.9);
     this.giant.material.uniforms.uCell.value = this.spheres.material.uniforms.uCell.value;
 
@@ -485,7 +542,7 @@ export class GalaxyScene {
       spots.push({
         id, behind: depth <= 0.1 || v.z > 1,
         x: ((v.x + 1) / 2) * rect.width, y: ((1 - v.y) / 2) * rect.height,
-        offset: Math.min(rPx, 120) + 8, alpha: alpha * base * (flying.get(id) ?? 1),
+        offset: Math.min(rPx * (id === this.view.selectedId ? 2.3 : 1), 160) + 8, alpha: alpha * base * (flying.get(id) ?? 1),
       });
     }
     this.labels.place(spots, rect);

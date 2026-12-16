@@ -27,7 +27,9 @@ export class ZoomBlur {
             acc += texture2D(tScene, vUv - d * k * uAmount * 0.55).rgb * w;
             total += w;
           }
-          gl_FragColor = vec4(acc / total, 1.0);
+          // keep the ink black: the averaged streaks would otherwise lift into a grey haze
+          vec3 col = pow(acc / total, vec3(1.0 + 0.7 * uAmount));
+          gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }`,
       depthTest: false,
