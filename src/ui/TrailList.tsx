@@ -14,10 +14,11 @@ export function TrailList({ hole, onSelect }: Props) {
         Trail · {ids.length}
       </button>
       <div className="trail__panel" id={panelId} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
-        <p className="trail__head kicker">
+        <div className="trail__head kicker">
           <span>Your trail</span>
           <span>{ids.length === 1 ? 'no dives yet' : `${ids.length - 1} ${ids.length === 2 ? 'dive' : 'dives'}`}</span>
-        </p>
+          <button type="button" className="slip__close trail__close" aria-label="Close the trail" onClick={() => setOpen(false)}>×</button>
+        </div>
         <ol className="trail__list">
           {ids.map((id, i) => (
             <li key={id} className="trail__item" aria-current={id === hole.currentId ? 'step' : undefined}>

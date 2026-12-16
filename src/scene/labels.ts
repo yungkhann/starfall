@@ -87,8 +87,14 @@ export class LabelLayer {
       const right: [number, number, number, number] = [s.x + s.offset, s.y - h / 2, w, h];
       const left: [number, number, number, number] = [s.x - s.offset - w, s.y - h / 2, w, h];
       const fits = (b: [number, number, number, number]) => b[0] >= 4 && b[0] + b[2] <= viewport.width - 4 && !taken.some((t) => b[0] < t[0] + t[2] && b[0] + b[2] > t[0] && b[1] < t[1] + t[3] && b[1] + b[3] > t[1]);
-      let box = fits(right) ? right : fits(left) ? left : null;
-      let side = box === left ? 'left' : 'right';
+      // beside the star first; on a crowded or narrow screen, under it or over it
+      const cx = Math.min(Math.max(4, s.x - w / 2), viewport.width - w - 4);
+      const below: [number, number, number, number] = [cx, s.y + s.offset * 0.75, w, h];
+      const above: [number, number, number, number] = [cx, s.y - s.offset * 0.75 - h, w, h];
+      const options = [['right', right], ['left', left], ['below', below], ['above', above]] as const;
+      const found = options.find(([, b]) => fits(b));
+      let box: [number, number, number, number] | null = found ? [...found[1]] : null;
+      let side: string = found ? found[0] : 'right';
       if (!box && PRIORITY[e.role] <= PRIORITY.current) {
         // the selected and current star always say their name: centred under the star, kept on screen
         const x = Math.min(Math.max(4, s.x - w / 2), viewport.width - w - 4);

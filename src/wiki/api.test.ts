@@ -47,6 +47,25 @@ describe('fetchRelated', () => {
     expect(out.map((p) => p.title)).not.toContain('Far side of the Moon');
   });
 
+  it('reads on into the next page when the map already holds most of the first', async () => {
+    const onMap = morelike.query.pages.map((p) => p.title.toLowerCase()).filter((t) => t !== 'far side of the moon' && t !== 'geology of the moon');
+    const fresh = ['Selene', 'Lunar month', 'Earthshine', 'Tidal locking', 'Lunar phase', 'Supermoon', 'Blue moon'];
+    const next = {
+      query: { pages: fresh.map((title, i) => ({ pageid: 900 + i, ns: 0, title, index: 13 + i, description: 'd', extract: `${title} is a thing.`, length: 5000 })) },
+    };
+    const calls = stubFetch((url) => ({ body: url.includes('gsroffset') ? next : morelike }));
+    const out = await fetchRelated('Moon', new Set(onMap));
+    expect(calls).toHaveLength(2);
+    expect(calls[1].url).toContain('gsroffset=12');
+    expect(out.map((p) => p.title)).toEqual(['Far side of the Moon', 'Geology of the Moon', 'Selene', 'Lunar month', 'Earthshine', 'Tidal locking']);
+  });
+
+  it('asks once when the first page already gives six', async () => {
+    const calls = stubFetch(() => ({ body: morelike }));
+    await fetchRelated('Moon', new Set());
+    expect(calls).toHaveLength(1);
+  });
+
   it('reports a network failure', async () => {
     stubFetch(() => new TypeError('Failed to fetch'));
     await expect(fetchRelated('Moon', new Set())).rejects.toMatchObject({ name: 'WikiError', kind: 'network' });

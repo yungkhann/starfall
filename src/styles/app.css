@@ -54,7 +54,7 @@ button { cursor: pointer; }
 }
 .landing__main { align-self: center; max-width: 980px; display: grid; gap: 28px; pointer-events: auto; }
 .wordmark {
-  position: relative; display: grid; margin: 0; font-family: var(--serif); font-weight: 800; font-size: clamp(76px, 15.5vw, 236px);
+  position: relative; display: grid; margin: 0; font-family: var(--serif); font-weight: 800; font-size: clamp(92px, 15.5vw, 236px);
   line-height: 0.8; letter-spacing: -0.045em; font-variation-settings: 'opsz' 144;
 }
 .wordmark__layer { grid-area: 1 / 1; }
@@ -168,6 +168,7 @@ button { cursor: pointer; }
 .trail__item[aria-current='step'] .trail__btn { color: var(--paper); font-weight: 700; }
 @media (hover: hover) and (pointer: fine) { .trail__btn:hover { color: var(--paper); text-decoration: underline; text-underline-offset: 4px; } }
 .trail__toggle { display: none; }
+.trail__close { display: none; color: var(--paper); }
 
 /* ---------- notice + loading ---------- */
 .notice {
@@ -217,6 +218,9 @@ button { cursor: pointer; }
     background: var(--ink); border-top: 1px solid var(--paper-30); box-shadow: 0 -7px 0 var(--orange); animation: sheet-in var(--m-slide) var(--ease) both;
   }
   .trail__list { max-height: 46vh; }
+  .trail--open .trail__close { display: inline-flex; align-items: center; justify-content: center; margin: -12px -10px -12px 0; }
+  .trail--open .trail__head { align-items: center; gap: 12px; }
+  .trail--open .trail__head span:nth-child(2) { margin-left: auto; }
   .notice { left: var(--edge); right: var(--edge); transform: none; bottom: calc(var(--edge) + 56px); }
   .charting { bottom: calc(var(--edge) + 64px); }
 }
@@ -275,3 +279,22 @@ button { cursor: pointer; }
   .poster__title { font-size: 26px; margin-bottom: 8px; }
   .poster__download { margin-top: 10px; }
 }
+
+/* ---------- touch: every target at least 44 px ---------- */
+@media (pointer: coarse) {
+  .star-label::before { content: ''; position: absolute; inset: -11px -6px; }
+  .trail__btn { min-height: var(--tap); }
+  .confirm .btn, .notice .btn, .search__note .btn { min-height: var(--tap); }
+  .slip__links .link { min-height: var(--tap); }
+}
+
+/* the controls always read, whatever star drifts under them */
+.topbar::before {
+  content: ''; position: absolute; inset: 0 0 -64px; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, rgb(11 11 16 / 0.92) 0%, rgb(11 11 16 / 0.7) 40%, rgb(11 11 16 / 0.3) 72%, rgb(11 11 16 / 0) 100%);
+}
+.trail::before {
+  content: ''; position: absolute; inset: -56px -72px -40px -48px; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at 35% 65%, rgb(11 11 16 / 0.88) 30%, rgb(11 11 16 / 0) 72%);
+}
+@media (max-width: 640px) { .trail::before { display: none; } }

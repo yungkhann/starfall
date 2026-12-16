@@ -26,6 +26,8 @@ const FLY_MS = 900;
 const STAGGER_MS = 70;
 const FOV = 48;
 const LANDING_VIEW = new THREE.Vector3(0, 34, 92);
+/** How far, in radians, the settled view leans off a star's ring axis. */
+const OPEN_TILT = 0.68;
 
 const v3 = (a: Vec3) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -143,13 +145,14 @@ export class GalaxyScene {
       this.glide = null;
       this.controls.enabled = true;
       this.controls.target.set(0, 0, 0);
-      this.camera.position.copy(LANDING_VIEW);
+      this.camera.position.copy(LANDING_VIEW).setLength(this.landingDistance());
       this.camera.fov = FOV;
       this.camera.updateProjectionMatrix();
       this.showLandingChart();
+      this.giant.visible = this.camera.aspect >= 0.8;
       return;
     }
-    if (!prev) this.setGiantDensity(0.17);
+    if (!prev) { this.setGiantDensity(0.12, 0.14); this.giant.visible = true; }
     if (!prev || prev.nextSeq !== hole.nextSeq || prev.rootId !== hole.rootId) this.positions = layoutGalaxy(hole);
     const now = performance.now();
     const ids = Object.values(hole.stars).sort((a, b) => a.seq - b.seq).map((s) => s.id);
@@ -213,7 +216,7 @@ export class GalaxyScene {
     this.warp = {
       id, t0: performance.now(), dur: this.reduced ? 1 : WARP_MS, startPos, startTarget, endTarget,
       skim: endTarget.clone().addScaledVector(fromTarget, radius * 1.7),
-      endPos: endTarget.clone().addScaledVector(viewDir, this.viewDistance()),
+      endPos: endTarget.clone().addScaledVector(this.openView(id, viewDir), this.viewDistance()),
       emitted: new Set(),
     };
     this.controls.enabled = false;
@@ -264,8 +267,8 @@ export class GalaxyScene {
   }
 
   /** The giant is a backdrop: full on the landing, quieter once there are stars to read. */
-  private setGiantDensity(d: number) {
-    setInks(this.giant, 0, COLOR.paper.clone().multiplyScalar(0.55), COLOR.ink.clone().lerp(COLOR.paper, 0.05), d);
+  private setGiantDensity(d: number, brightness = 0.55) {
+    setInks(this.giant, 0, COLOR.paper.clone().multiplyScalar(brightness), COLOR.ink.clone().lerp(COLOR.paper, 0.05), d);
     flagInks(this.giant);
   }
 
@@ -306,12 +309,29 @@ export class GalaxyScene {
 
   private placeCameraAt(id: string, keepAngle: boolean) {
     const target = v3(this.positions[id] ?? [0, 0, 0]);
-    const dir = keepAngle ? new THREE.Vector3(0.35, 0.55, 1).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
+    const dir = keepAngle ? this.openView(id, new THREE.Vector3(0.35, 0.2, 1)) : this.camera.position.clone().sub(this.controls.target).normalize();
     this.controls.target.copy(target);
     this.camera.position.copy(target).addScaledVector(dir, this.viewDistance());
     this.controls.enabled = true;
     this.controls.autoRotate = false;
     this.controls.update();
+  }
+
+  /**
+   * A view direction OPEN_TILT off the axis of a star's ring, leaning the way the camera came from:
+   * the neighbours spread open instead of edge-on, and the star it grew from (on that axis) stays
+   * clear of it rather than hiding right behind it.
+   */
+  private openView(id: string, approach: THREE.Vector3) {
+    const a = approach.clone().normalize();
+    if (!this.hole) return a;
+    const n = v3(childRing(this.hole, this.positions, id).normal).normalize();
+    if (n.dot(a) < 0) n.negate();
+    const side = a.clone().addScaledVector(n, -a.dot(n));
+    if (side.lengthSq() < 1e-6) side.set(0, 1, 0).addScaledVector(n, -n.y);
+    if (side.lengthSq() < 1e-6) side.set(1, 0, 0).addScaledVector(n, -n.x);
+    side.normalize();
+    return n.multiplyScalar(Math.cos(OPEN_TILT)).addScaledVector(side, Math.sin(OPEN_TILT)).normalize();
   }
 
   private shiftView(to: THREE.Vector3) {
@@ -346,7 +366,11 @@ export class GalaxyScene {
     const hole = this.hole;
     if (!hole) return this.labels.sync([]);
     const want = new Set<string>([hole.currentId, ...childrenOf(hole, hole.currentId), ...trail(hole)]);
-    if (this.view.selectedId) want.add(this.view.selectedId);
+    // a picked star shows its own neighbours too, so a branch off an earlier step can be read and reached
+    if (this.view.selectedId && has(hole.stars, this.view.selectedId)) {
+      want.add(this.view.selectedId);
+      for (const id of childrenOf(hole, this.view.selectedId)) want.add(id);
+    }
     if (this.hoveredId && has(hole.stars, this.hoveredId)) want.add(this.hoveredId);
     this.labels.sync([...want].filter((id) => has(hole.stars, id)).map((id) => ({ id, title: hole.stars[id].title, role: this.labelRole(id), loading: id === this.view.loadingId })));
   }
@@ -365,6 +389,14 @@ export class GalaxyScene {
     this.renderer.setSize(w, h, false);
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.blur.setSize(size.x, size.y);
+    if (!this.hole) this.camera.position.setLength(this.landingDistance());
+    // on a narrow screen the giant would sit behind the landing copy
+    this.giant.visible = !!this.hole || this.camera.aspect >= 0.8;
+  }
+
+  /** Far enough back that the landing chart fits a narrow screen too. */
+  private landingDistance() {
+    return LANDING_VIEW.length() * Math.max(1, 0.85 / (this.camera.aspect || 1));
   }
 
   private pick(x: number, y: number): string | null {

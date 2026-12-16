@@ -1,5 +1,6 @@
 import { API_USER_AGENT, LANG } from '../config';
 import { parsePages, parseSuggestions, pickRelated, type Suggestion, type WikiPage } from './parse';
+import { titleKey } from './clean';
 import { pickSeed } from './seeds';
 
 export class WikiError extends Error {
@@ -61,12 +62,31 @@ export async function fetchTopic(title: string, signal?: AbortSignal, lang = LAN
   return page;
 }
 
+/**
+ * Six "more like this" articles that are not on the map yet. Deep in a well-explored corner the
+ * first twenty are mostly taken, so it reads one page further before settling for fewer.
+ */
 export async function fetchRelated(title: string, exclude: Set<string>, signal?: AbortSignal, lang = LANG): Promise<WikiPage[]> {
-  const json = await getJson(
-    apiUrl(lang, { generator: 'search', gsrsearch: `morelike:${title}`, gsrnamespace: '0', gsrlimit: '20', exlimit: '20', ...PAGE_PROPS }),
-    signal,
-  );
-  return pickRelated(parsePages(json, lang), { self: title, exclude });
+  const ask = (offset?: string) =>
+    getJson(
+      apiUrl(lang, {
+        generator: 'search', gsrsearch: `morelike:${title}`, gsrnamespace: '0', gsrlimit: '20', exlimit: '20', ...PAGE_PROPS,
+        ...(offset ? { gsroffset: offset } : {}),
+      }),
+      signal,
+    );
+  const first = await ask();
+  const out = pickRelated(parsePages(first, lang), { self: title, exclude });
+  const offset = nextOffset(first);
+  if (out.length >= 6 || !offset) return out;
+  const taken = new Set([...exclude, ...out.map((p) => titleKey(p.title))]);
+  const more = pickRelated(parsePages(await ask(offset), lang), { self: title, exclude: taken, max: 6 - out.length });
+  return [...out, ...more];
+}
+
+function nextOffset(json: unknown): string | null {
+  const off = (json as { continue?: { gsroffset?: unknown } } | null)?.continue?.gsroffset;
+  return typeof off === 'number' || typeof off === 'string' ? String(off) : null;
 }
 
 export async function randomTopic(recent: string[], lang = LANG): Promise<WikiPage> {
