@@ -1,6 +1,6 @@
 import { HEX } from '../config';
 import { stepCount, trail, type Hole } from '../model/hole';
-import { defaultTitle, labelBox, POSTER_SIZES, posterLayout, type PosterFormat, type PosterLayout } from './layout';
+import { cutToWidth, defaultTitle, fitTitle, labelBox, POSTER_SIZES, posterLayout, type PosterFormat, type PosterLayout } from './layout';
 import { encodePng } from './png';
 
 export type PosterText = { title: string; date: string; steps: string };
@@ -84,24 +84,7 @@ function eightPointStar(ctx: CanvasRenderingContext2D, x: number, y: number, R: 
   ctx.closePath();
 }
 
-/** Fits the title into at most two lines, shrinking it until each line fits. */
-function titleLines(ctx: CanvasRenderingContext2D, title: string, maxWidth: number, size: number, min: number) {
-  for (let s = size; s >= min; s *= 0.94) {
-    ctx.font = `italic 600 ${s}px ${SERIF}`;
-    if (ctx.measureText(title).width <= maxWidth) return { lines: [title], size: s };
-    const words = title.split(/\s+/);
-    let best: string[] | null = null, bestWidth = Infinity;
-    for (let i = 1; i < words.length; i++) {
-      const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
-      const w = Math.max(...pair.map((l) => ctx.measureText(l).width));
-      if (w < bestWidth) { bestWidth = w; best = pair; }
-    }
-    if (best && bestWidth <= maxWidth) return { lines: best, size: s };
-  }
-  ctx.font = `italic 600 ${min}px ${SERIF}`;
-  return { lines: [title], size: min };
-}
-
+/** Shrinks a line down to half size to fit; past that, cuts it with "…". Leaves ctx.font set. */
 function shrinkToFit(ctx: CanvasRenderingContext2D, text: string, font: (s: number) => string, size: number, maxWidth: number) {
   let s = size;
   ctx.font = font(s);
@@ -109,7 +92,7 @@ function shrinkToFit(ctx: CanvasRenderingContext2D, text: string, font: (s: numb
     s *= 0.95;
     ctx.font = font(s);
   }
-  return s;
+  return cutToWidth(text, maxWidth, (t) => ctx.measureText(t).width);
 }
 
 function drawFrame(ctx: CanvasRenderingContext2D, L: PosterLayout) {
@@ -234,13 +217,17 @@ export function drawPoster(ctx: CanvasRenderingContext2D, L: PosterLayout, text:
   const t = L.title;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 ${1.45 * u}px ${MONO}`;
-  setSpacing(ctx, 0.32, 1.45 * u);
-  ctx.fillStyle = HEX.orange;
-  const fit = titleLines(ctx, text.title, t.maxWidth, t.size, t.size * 0.45);
+  // measured with no tracking, the way it is drawn; the blue plate sits 0.3u to the right
+  setSpacing(ctx, 0, 0);
+  const fit = fitTitle(text.title, t.maxWidth - 0.6 * u, t.size, t.size * 0.45, (line, size) => {
+    ctx.font = `italic 600 ${size}px ${SERIF}`;
+    return ctx.measureText(line).width;
+  });
   const lh = fit.size * 1.04;
   const firstBase = t.y - ((fit.lines.length - 1) * lh) / 2 + fit.size * 0.34;
   ctx.font = `700 ${1.45 * u}px ${MONO}`;
+  setSpacing(ctx, 0.32, 1.45 * u);
+  ctx.fillStyle = HEX.orange;
   ctx.fillText(KICKER, t.x, firstBase - fit.size * 1.05);
   setSpacing(ctx, 0, 0);
   ctx.font = `italic 600 ${fit.size}px ${SERIF}`;
@@ -360,9 +347,9 @@ export function drawPoster(ctx: CanvasRenderingContext2D, L: PosterLayout, text:
   const cx = inner.x + inner.w / 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  shrinkToFit(ctx, text.steps, (s) => `italic 600 ${s}px ${SERIF}`, 2.7 * u, inner.w * 0.88);
+  const steps = shrinkToFit(ctx, text.steps, (s) => `italic 600 ${s}px ${SERIF}`, 2.7 * u, inner.w * 0.88);
   ctx.fillStyle = HEX.paper;
-  ctx.fillText(text.steps, cx, f.y - 3.5 * u);
+  ctx.fillText(steps, cx, f.y - 3.5 * u);
   ctx.globalAlpha = 0.35;
   ctx.strokeStyle = HEX.paper;
   ctx.lineWidth = 0.08 * u;

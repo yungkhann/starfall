@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import morelike from './__fixtures__/morelike-moon.json';
 import prefix from './__fixtures__/prefix-rabbit.json';
 import titles from './__fixtures__/titles-moon.json';
-import { apiUrl, fetchRelated, fetchTopic, randomTopic, searchTitles, WikiError } from './api';
+import { apiUrl, fetchRelated, fetchTopic, randomTopic, REQUEST_TIMEOUT_MS, searchTitles, WikiError } from './api';
 
 type Call = { url: string; init?: RequestInit };
 
@@ -18,7 +18,54 @@ function stubFetch(respond: (url: string) => { status?: number; body?: unknown }
   return calls;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+/** A fetch that never answers, the way a stalled connection behaves, until its signal aborts. */
+function stallFetch() {
+  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError')));
+    }));
+}
+
+describe('a request that hangs or is called off', () => {
+  it('gives up on a stalled connection after the timeout with a network error', async () => {
+    vi.useFakeTimers();
+    stallFetch();
+    const out = fetchRelated('Moon', new Set()).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 10);
+    const err = await out;
+    expect(err).toBeInstanceOf(WikiError);
+    expect(err.kind).toBe('network');
+  });
+
+  it('stays an abort, not an unreadable answer, when the caller calls it off while the body is read', async () => {
+    const ctrl = new AbortController();
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: () => {
+        ctrl.abort();
+        return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+      },
+    }) as unknown as Response);
+    const err = await searchTitles('Mars', ctrl.signal).catch((e) => e);
+    expect(err).not.toBeInstanceOf(WikiError);
+    expect(err.name).toBe('AbortError');
+  });
+
+  it('stays an abort when the caller calls it off before an answer', async () => {
+    const ctrl = new AbortController();
+    stallFetch();
+    const out = searchTitles('Mars', ctrl.signal).catch((e) => e);
+    ctrl.abort();
+    const err = await out;
+    expect(err.name).toBe('AbortError');
+  });
+});
 
 describe('apiUrl', () => {
   it('builds an encoded action API url for the language', () => {

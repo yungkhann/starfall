@@ -111,7 +111,7 @@ export default function App() {
     dispatch({ type: e === 'slam' ? 'warpSlam' : e === 'spawn' ? 'warpSpawn' : 'warpDone' });
   }, []);
 
-  const showLanding = phase === 'landing' || phase === 'starting';
+  const showLanding = phase === 'landing' || phase === 'starting' || state.noGalaxy;
   const loadingTitle = hole && loadingId && has(hole.stars, loadingId) ? hole.stars[loadingId].title : null;
 
   return (
@@ -126,12 +126,14 @@ export default function App() {
         sceneRef={sceneRef}
         onPick={(id) => dispatch({ type: 'select', id })}
         onWarp={onWarp}
+        onUnavailable={() => dispatch({ type: 'galaxyFailed' })}
       />
       {showLanding && (
         <Landing
           starting={phase === 'starting'}
           startingTitle={startingTitle}
           error={state.startError}
+          noGalaxy={state.noGalaxy}
           onPick={(title) => start(title, (signal) => fetchTopic(title, signal))}
           onRandom={() => start(null, () => randomTopic(recent.current))}
         />

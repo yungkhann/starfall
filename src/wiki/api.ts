@@ -30,19 +30,46 @@ const PAGE_PROPS = {
   ppprop: 'disambiguation',
 };
 
+/** How long a request may hang before it counts as a failed connection. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * GETs Wikipedia JSON. A caller's abort stays an AbortError, whenever it lands; a connection that
+ * stalls past REQUEST_TIMEOUT_MS becomes a network WikiError, so the screen can offer Try again.
+ */
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  let res: Response;
+  // combined by hand: AbortSignal.any is too new for older Safari
+  const ctrl = new AbortController();
+  const callOff = () => ctrl.abort(signal?.reason);
+  if (signal?.aborted) callOff();
+  signal?.addEventListener('abort', callOff, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort(new DOMException('Wikipedia took too long.', 'TimeoutError'));
+  }, REQUEST_TIMEOUT_MS);
+  const failed = (e: unknown, otherwise: WikiError) => {
+    if (signal?.aborted) return new DOMException('The request was called off.', 'AbortError');
+    if (timedOut) return new WikiError('network', 'Wikipedia is taking too long to answer.');
+    if (e instanceof DOMException && e.name === 'AbortError') return e;
+    return otherwise;
+  };
   try {
-    res = await fetch(url, { signal, headers: { 'Api-User-Agent': API_USER_AGENT } });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new WikiError('network', "Can't reach Wikipedia right now.");
-  }
-  if (!res.ok) throw new WikiError('http', `Wikipedia answered ${res.status}.`);
-  try {
-    return await res.json();
-  } catch {
-    throw new WikiError('http', 'Wikipedia sent something unreadable.');
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: ctrl.signal, headers: { 'Api-User-Agent': API_USER_AGENT } });
+    } catch (e) {
+      throw failed(e, new WikiError('network', "Can't reach Wikipedia right now."));
+    }
+    if (!res.ok) throw new WikiError('http', `Wikipedia answered ${res.status}.`);
+    try {
+      return await res.json();
+    } catch (e) {
+      throw failed(e, new WikiError('http', 'Wikipedia sent something unreadable.'));
+    }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', callOff);
   }
 }
 

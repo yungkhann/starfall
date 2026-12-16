@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addChildren, createHole, dive, type Hole } from '../model/hole';
 import { page, six } from '../test/pages';
-import { defaultTitle, fitLabel, labelBox, labelWidth, POSTER_SIZES, posterFileName, posterLayout, type PosterFormat, type Rect } from './layout';
+import { cutToWidth, defaultTitle, fitLabel, fitTitle, labelBox, labelWidth, POSTER_SIZES, posterFileName, posterLayout, type PosterFormat, type Rect } from './layout';
 
 /** A trail of n stars: each dive goes into the first of six new neighbours. */
 function trailOf(n: number, titles: string[] = []): Hole {
@@ -89,5 +89,42 @@ describe('poster words', () => {
   it('cuts a label with an ellipsis only when it does not fit', () => {
     expect(fitLabel('Thermohaline circulation', labelWidth('THERMO…', 10), 10)).toBe('THERMO…');
     expect(fitLabel('Tide', 1000, 10)).toBe('TIDE');
+  });
+});
+
+describe('fitting the poster title', () => {
+  // an italic serif runs about 0.5 em a character; a fixed rate keeps the test exact
+  const measure = (text: string, size: number) => text.length * size * 0.5;
+  const phone = posterLayout(trailOf(3), 'phone').title;
+  const widest = (lines: string[], size: number) => Math.max(...lines.map((l) => measure(l, size)));
+
+  it('keeps a short title on one line at full size', () => {
+    const fit = fitTitle('From Moon to Tide', phone.maxWidth, phone.size, phone.size * 0.45, measure);
+    expect(fit).toEqual({ lines: ['From Moon to Tide'], size: phone.size });
+  });
+
+  it('keeps a long default title inside the frame, on at most two lines', () => {
+    const title = `From ${'Prouhet–Tarry–Escott problem in number theory'} to ${'List of things named after Leonhard Euler and friends'}`;
+    const fit = fitTitle(title, phone.maxWidth, phone.size, phone.size * 0.45, measure);
+    expect(fit.lines.length).toBeLessThanOrEqual(2);
+    expect(widest(fit.lines, fit.size)).toBeLessThanOrEqual(phone.maxWidth);
+  });
+
+  it('cuts a title with no spaces to fit, marking the cut', () => {
+    const fit = fitTitle('Llanfair'.repeat(20), phone.maxWidth, phone.size, phone.size * 0.45, measure);
+    expect(widest(fit.lines, fit.size)).toBeLessThanOrEqual(phone.maxWidth);
+    expect(fit.lines.at(-1)?.endsWith('…')).toBe(true);
+  });
+});
+
+describe('cutToWidth', () => {
+  const measure = (text: string) => text.length * 10;
+  it('leaves text that fits alone', () => {
+    expect(cutToWidth('Twelve chars', 120, measure)).toBe('Twelve chars');
+  });
+  it('cuts text that does not fit and ends it with an ellipsis', () => {
+    const out = cutToWidth('A footer line that is far too long', 120, measure);
+    expect(measure(out)).toBeLessThanOrEqual(120);
+    expect(out.endsWith('…')).toBe(true);
   });
 });

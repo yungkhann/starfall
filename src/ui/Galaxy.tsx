@@ -11,21 +11,29 @@ type Props = {
   warpTo: string | null;
   reducedMotion: boolean;
   sceneRef: RefObject<GalaxyScene | null>;
+  /** The scene could not be made: no WebGL in this browser. */
+  onUnavailable(): void;
 } & SceneEvents;
 
 /** Hosts the three.js scene; React only tells it what changed. */
-export function Galaxy({ hole, phase, selectedId, loadingId, warpTo, reducedMotion, sceneRef, onPick, onWarp }: Props) {
+export function Galaxy({ hole, phase, selectedId, loadingId, warpTo, reducedMotion, sceneRef, onPick, onWarp, onUnavailable }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const firstHoleRef = useRef(true);
-  const events = useRef<SceneEvents>({ onPick, onWarp });
-  useLayoutEffect(() => { events.current = { onPick, onWarp }; });
+  const events = useRef({ onPick, onWarp, onUnavailable });
+  useLayoutEffect(() => { events.current = { onPick, onWarp, onUnavailable }; });
 
   useEffect(() => {
-    const scene = new GalaxyScene(hostRef.current!, labelsRef.current!, {
-      onPick: (id) => events.current.onPick(id),
-      onWarp: (e) => events.current.onWarp(e),
-    }, { reducedMotion });
+    let scene: GalaxyScene;
+    try {
+      scene = new GalaxyScene(hostRef.current!, labelsRef.current!, {
+        onPick: (id) => events.current.onPick(id),
+        onWarp: (e) => events.current.onWarp(e),
+      }, { reducedMotion });
+    } catch {
+      events.current.onUnavailable();
+      return;
+    }
     sceneRef.current = scene;
     firstHoleRef.current = true;
     return () => {

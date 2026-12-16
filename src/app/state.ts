@@ -18,6 +18,8 @@ export type AppState = {
   notice: Notice;
   slam: { title: string; key: number } | null;
   startError: string | null;
+  /** The browser could not draw the galaxy (no WebGL): nothing can start or dive. */
+  noGalaxy: boolean;
 };
 
 export type Action =
@@ -35,11 +37,12 @@ export type Action =
   | { type: 'childrenFailed'; id: string }
   | { type: 'retry' }
   | { type: 'dismissNotice' }
-  | { type: 'reset' };
+  | { type: 'reset' }
+  | { type: 'galaxyFailed' };
 
 export const initialState: AppState = {
   phase: 'landing', hole: null, selectedId: null, warpTo: null, pendingChildren: null, spawned: false,
-  loadingId: null, notice: null, slam: null, startError: null,
+  loadingId: null, notice: null, slam: null, startError: null, noGalaxy: false,
 };
 
 const titleOf = (hole: Hole, id: string) => (has(hole.stars, id) ? hole.stars[id].title : id);
@@ -58,8 +61,12 @@ export function reducer(s: AppState, a: Action): AppState {
   switch (a.type) {
     case 'restore':
       // a map saved while its newest star was still loading asks again
-      return { ...initialState, phase: 'exploring', hole: a.hole, loadingId: isExplored(a.hole, a.hole.currentId) ? null : a.hole.currentId };
+      return {
+        ...initialState, phase: 'exploring', hole: a.hole, noGalaxy: s.noGalaxy,
+        loadingId: isExplored(a.hole, a.hole.currentId) ? null : a.hole.currentId,
+      };
     case 'startRequested':
+      if (s.noGalaxy) return s;
       return { ...s, phase: 'starting', startError: null };
     case 'startFailed':
       return { ...s, phase: 'landing', startError: a.text };
@@ -69,20 +76,23 @@ export function reducer(s: AppState, a: Action): AppState {
       if (s.phase !== 'exploring' || !s.hole) return s;
       return { ...s, selectedId: a.id !== null && has(s.hole.stars, a.id) ? a.id : null };
     case 'diveRequested': {
-      if (s.phase !== 'exploring' || !s.hole || !has(s.hole.stars, a.id) || a.id === s.hole.currentId) return s;
+      if (s.noGalaxy || s.phase !== 'exploring' || !s.hole || !has(s.hole.stars, a.id) || a.id === s.hole.currentId) return s;
       return {
         ...s, phase: 'warping', hole: dive(s.hole, a.id), warpTo: a.id, selectedId: null, spawned: false,
         pendingChildren: null, loadingId: isExplored(s.hole, a.id) ? null : a.id, notice: null,
       };
     }
+    // the scene's warp beats only count while a warp is on: a reset can cut one short
     case 'warpSlam':
-      if (!s.hole || !s.warpTo) return s;
+      if (s.phase !== 'warping' || !s.hole || !s.warpTo) return s;
       return { ...s, slam: { title: titleOf(s.hole, s.warpTo), key: (s.slam?.key ?? 0) + 1 } };
     case 'warpSpawn': {
+      if (s.phase !== 'warping') return s;
       const next = { ...s, spawned: true };
       return s.pendingChildren ? applyChildren(next, s.pendingChildren.id, s.pendingChildren.pages) : next;
     }
     case 'warpDone':
+      if (s.phase !== 'warping') return s;
       return { ...s, phase: 'exploring', warpTo: null, spawned: false };
     case 'slamDone':
       return { ...s, slam: null };
@@ -101,7 +111,9 @@ export function reducer(s: AppState, a: Action): AppState {
     case 'dismissNotice':
       return { ...s, notice: null };
     case 'reset':
-      return initialState;
+      return { ...initialState, noGalaxy: s.noGalaxy };
+    case 'galaxyFailed':
+      return { ...s, noGalaxy: true };
   }
 }
 

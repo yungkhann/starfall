@@ -43,6 +43,46 @@ export function fitLabel(label: string, maxWidth: number, size: number): string 
   return '';
 }
 
+/** Cuts text with "…" until the measured width fits; text that fits comes back as it is. */
+export function cutToWidth(text: string, maxWidth: number, measure: (text: string) => number): string {
+  if (measure(text) <= maxWidth) return text;
+  const all = chars(text);
+  let lo = 0, hi = all.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measure(`${all.slice(0, mid).join('').trimEnd()}…`) <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${all.slice(0, lo).join('').trimEnd()}…`;
+}
+
+/** Measures a line of the title set at a font size. */
+export type MeasureAt = (text: string, size: number) => number;
+
+/**
+ * Sets the title on one line, else the best two-line split, shrinking from size to min until it
+ * fits; at min, a title that still does not fit is cut with "…" so it never runs off the poster.
+ */
+export function fitTitle(title: string, maxWidth: number, size: number, min: number, measure: MeasureAt): { lines: string[]; size: number } {
+  const words = title.split(/\s+/).filter(Boolean);
+  const bestSplit = (at: number) => {
+    let best: { lines: string[]; width: number } | null = null;
+    for (let i = 1; i < words.length; i++) {
+      const lines = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+      const width = Math.max(...lines.map((l) => measure(l, at)));
+      if (!best || width < best.width) best = { lines, width };
+    }
+    return best;
+  };
+  for (let at = size; at >= min; at *= 0.94) {
+    if (measure(title, at) <= maxWidth) return { lines: [title], size: at };
+    const split = bestSplit(at);
+    if (split && split.width <= maxWidth) return { lines: split.lines, size: at };
+  }
+  const lines = (bestSplit(min)?.lines ?? [title]).map((l) => cutToWidth(l, maxWidth, (t) => measure(t, min)));
+  return { lines, size: min };
+}
+
 export function labelBox(star: PosterStar, layout: Pick<PosterLayout, 'labelSize' | 'labelGap'>): Rect {
   const w = labelWidth(star.label, layout.labelSize);
   const h = layout.labelSize * 1.3;

@@ -1,21 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { searchTitles } from '../wiki/api';
-import type { Suggestion } from '../wiki/parse';
+import { enterChoice, type SearchStatus } from './searchPick';
 
 type Props = { disabled?: boolean; onPick(title: string): void };
-
-type Status = { kind: 'idle' } | { kind: 'loading' } | { kind: 'done'; items: Suggestion[] } | { kind: 'error' };
 
 /** A combobox: type, arrow through Wikipedia's suggestions, Enter to open one. */
 export function SearchBox({ disabled, onPick }: Props) {
   const id = useId();
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [status, setStatus] = useState<SearchStatus>({ kind: 'idle' });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [attempt, setAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const [room, setRoom] = useState<{ up: boolean; max: number }>({ up: false, max: 420 });
+  /** The query Enter was pressed on before its results came in: they open their top one. */
+  const pendingRef = useRef<string | null>(null);
+  const onPickRef = useRef(onPick);
+  useLayoutEffect(() => { onPickRef.current = onPick; });
 
   useEffect(() => {
     const q = query.trim();
@@ -24,8 +26,19 @@ export function SearchBox({ disabled, onPick }: Props) {
     const timer = setTimeout(() => {
       setStatus({ kind: 'loading' });
       searchTitles(q, ctrl.signal)
-        .then((items) => { setStatus({ kind: 'done', items }); setActive(-1); })
-        .catch((e) => { if (e?.name !== 'AbortError') setStatus({ kind: 'error' }); });
+        .then((items) => {
+          setStatus({ kind: 'done', q, items });
+          setActive(-1);
+          if (pendingRef.current === q) {
+            pendingRef.current = null;
+            if (items[0]) { setOpen(false); setQuery(items[0].title); onPickRef.current(items[0].title); }
+          }
+        })
+        .catch((e) => {
+          if (e?.name === 'AbortError') return;
+          if (pendingRef.current === q) pendingRef.current = null;
+          setStatus({ kind: 'error' });
+        });
     }, 180);
     return () => { clearTimeout(timer); ctrl.abort(); };
   }, [query, attempt]);
@@ -44,6 +57,7 @@ export function SearchBox({ disabled, onPick }: Props) {
   }, [showList]);
 
   function choose(title: string) {
+    pendingRef.current = null;
     setOpen(false);
     setQuery(title);
     onPick(title);
@@ -54,8 +68,9 @@ export function SearchBox({ disabled, onPick }: Props) {
     else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); setOpen(true); setActive((a) => (a <= 0 ? items.length - 1 : a - 1)); }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      const pick = items[active >= 0 ? active : 0];
-      if (pick) choose(pick.title);
+      const choice = enterChoice(query, status, active);
+      if (choice && 'pick' in choice) choose(choice.pick);
+      else if (choice) pendingRef.current = query.trim();
     } else if (e.key === 'Escape') {
       if (open) setOpen(false);
       else setQuery('');
@@ -84,7 +99,7 @@ export function SearchBox({ disabled, onPick }: Props) {
           enterKeyHint="go"
           value={query}
           disabled={disabled}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+          onChange={(e) => { pendingRef.current = null; setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}

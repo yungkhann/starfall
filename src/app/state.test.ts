@@ -112,6 +112,13 @@ describe('reset', () => {
   it('goes back to the landing', () => {
     expect(run(exploring(), { type: 'reset' })).toEqual(initialState);
   });
+
+  it('stays on the landing when a warp cut short by the reset reports in late', () => {
+    const mid = run(exploring(), { type: 'diveRequested', id: 'tide 2' });
+    expect(mid.phase).toBe('warping');
+    const s = run(mid, { type: 'reset' }, { type: 'warpSlam' }, { type: 'warpSpawn' }, { type: 'warpDone' });
+    expect(s).toEqual(initialState);
+  });
 });
 
 describe('restoring a saved map', () => {
@@ -123,5 +130,19 @@ describe('restoring a saved map', () => {
 
   it('asks for nothing when the current star is already charted', () => {
     expect(exploring().loadingId).toBeNull();
+  });
+});
+
+describe('without a galaxy to draw', () => {
+  it('says so and ignores starts, which would warp into a scene that is not there', () => {
+    const s = run(initialState, { type: 'galaxyFailed' });
+    expect(s.noGalaxy).toBe(true);
+    expect(run(s, { type: 'startRequested' }).phase).toBe('landing');
+  });
+
+  it('ignores dives on a restored map', () => {
+    const s = run(exploring(), { type: 'galaxyFailed' }, { type: 'diveRequested', id: 'tide 2' });
+    expect(s.phase).toBe('exploring');
+    expect(s.hole?.currentId).toBe('moon');
   });
 });
