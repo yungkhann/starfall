@@ -62,3 +62,18 @@ export function layoutGalaxy(hole: Hole): Record<string, Vec3> {
   }
   return pos;
 }
+
+/** The direction a star's children grow in. */
+export function growthAxis(hole: Hole, pos: Record<string, Vec3>, id: string): Vec3 {
+  const star = hole.stars[id];
+  if (!star || star.parentId === null || !Object.hasOwn(pos, star.parentId)) return norm(LAYOUT.rootAxis);
+  return norm(sub(pos[id], pos[star.parentId]));
+}
+
+/** The circle a star's children sit on: where the degree ring is drawn. */
+export function childRing(hole: Hole, pos: Record<string, Vec3>, id: string): { centre: Vec3; normal: Vec3; radius: number } {
+  const normal = growthAxis(hole, pos, id);
+  const p = pos[id] ?? [0, 0, 0];
+  if (hole.stars[id]?.parentId === null) return { centre: p, normal, radius: LAYOUT.ringRadius };
+  return { centre: add(p, scale(normal, Math.cos(LAYOUT.halfAngle) * LAYOUT.coneRadius)), normal, radius: Math.sin(LAYOUT.halfAngle) * LAYOUT.coneRadius };
+}

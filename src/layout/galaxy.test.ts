@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addChildren, createHole, type Hole } from '../model/hole';
 import { page, six } from '../test/pages';
-import { layoutGalaxy, type Vec3 } from './galaxy';
+import { childRing, layoutGalaxy, type Vec3 } from './galaxy';
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -50,5 +50,26 @@ describe('layoutGalaxy', () => {
     const after = addChildren(before, 'l1 2', six('Late'));
     const a = layoutGalaxy(before), b = layoutGalaxy(after);
     for (const id of Object.keys(a)) expect(b[id]).toEqual(a[id]);
+  });
+});
+
+describe('childRing', () => {
+  it('is the ring of 16 around the root', () => {
+    const h = addChildren(createHole(page('Moon'), 'en'), 'moon', six('Tide'));
+    const ring = childRing(h, layoutGalaxy(h), 'moon');
+    expect(ring.centre).toEqual([0, 0, 0]);
+    expect(ring.radius).toBe(16);
+  });
+
+  it('passes through the children of a deeper star', () => {
+    const h = deepHole();
+    const pos = layoutGalaxy(h);
+    const ring = childRing(h, pos, 'l1 1');
+    for (const id of h.children['l1 1'].slice(0, 2)) {
+      const d = sub(pos[id], ring.centre);
+      const along = dot(d, ring.normal);
+      const across = Math.sqrt(Math.max(0, dot(d, d) - along * along));
+      expect(Math.abs(across - ring.radius)).toBeLessThan(2.5);
+    }
   });
 });
