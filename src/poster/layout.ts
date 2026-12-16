@@ -90,16 +90,16 @@ export function posterLayout(hole: Hole, format: PosterFormat): PosterLayout {
 
   const ids = trail(hole);
   const n = ids.length;
-  const top = inner.y + inner.h * 0.26;
-  const bottom = inner.y + inner.h * 0.9;
+  const top = inner.y + inner.h * 0.25;
+  const bottom = inner.y + inner.h * 0.87;
   const spacing = n > 1 ? (bottom - top) / (n - 1) : bottom - top;
-  const r = Math.min(2.3 * unit, spacing * 0.3);
-  const rootR = Math.min(3.4 * unit, r * 1.55);
+  const r = Math.min(3 * unit, spacing * 0.3);
+  const rootR = Math.min(4.4 * unit, r * 1.5);
   // label height is 1.3 × size, kept under the spacing so no two labels can meet
-  const labelSize = Math.min(2.1 * unit, spacing * 0.6);
+  const labelSize = Math.min(2.3 * unit, spacing * 0.6);
   const labelGap = Math.min(1.2 * unit, spacing * 0.35);
   const cx = inner.x + inner.w / 2;
-  const amp = 0.16 * width;
+  const amp = 0.2 * width;
 
   const stars: PosterStar[] = [];
   let lastSide: 'left' | 'right' = 'left';

@@ -10,6 +10,7 @@ import { Galaxy } from './ui/Galaxy';
 import { Grain } from './ui/Grain';
 import { Landing } from './ui/Landing';
 import { Notice } from './ui/Notice';
+import { PosterDialog } from './ui/PosterDialog';
 import { StarCard } from './ui/StarCard';
 import { TitleSlam } from './ui/TitleSlam';
 import { TopBar } from './ui/TopBar';
@@ -38,6 +39,7 @@ export default function App() {
   const recent = useRef<string[]>([]);
   const startCtrl = useRef<AbortController | null>(null);
   const [startingTitle, setStartingTitle] = useState<string | null>(null);
+  const [posterOpen, setPosterOpen] = useState(false);
   const { hole, phase, selectedId, loadingId } = state;
 
   // the map keeps itself: a short debounce, and at once when the page goes away
@@ -87,10 +89,10 @@ export default function App() {
   }, [selectedId]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && selectedId) closeCard(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && selectedId && !posterOpen) closeCard(); };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [selectedId, closeCard]);
+  }, [selectedId, closeCard, posterOpen]);
 
   // after a warp lands, keyboard focus goes to the star you arrived at
   const wasWarping = useRef(false);
@@ -136,7 +138,7 @@ export default function App() {
       )}
       {hole && !showLanding && (
         <>
-          <TopBar canPoster={false} onNewTopic={() => dispatch({ type: 'reset' })} onPoster={() => {}} />
+          <TopBar canPoster={phase === 'exploring'} onNewTopic={() => dispatch({ type: 'reset' })} onPoster={() => { dispatch({ type: 'select', id: null }); setPosterOpen(true); }} />
           <TrailList hole={hole} onSelect={(id) => dispatch({ type: 'select', id })} />
         </>
       )}
@@ -146,6 +148,7 @@ export default function App() {
       {state.notice && phase === 'exploring' && (
         <Notice notice={state.notice} onRetry={() => dispatch({ type: 'retry' })} onDismiss={() => dispatch({ type: 'dismissNotice' })} />
       )}
+      {posterOpen && hole && phase === 'exploring' && <PosterDialog hole={hole} onClose={() => setPosterOpen(false)} />}
       {state.slam && (
         <TitleSlam key={state.slam.key} title={state.slam.title} holdMs={SLAM_HOLD_MS} reducedMotion={reducedMotion} onDone={() => dispatch({ type: 'slamDone' })} />
       )}
