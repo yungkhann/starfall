@@ -7,7 +7,7 @@ export type PosterText = { title: string; date: string; steps: string };
 
 const SERIF = '"Fraunces Variable", Georgia, serif';
 const MONO = '"Space Mono", ui-monospace, Menlo, monospace';
-const KICKER = 'A RABBIT HOLE THROUGH WIKIPEDIA';
+const KICKER = 'A STARFALL THROUGH WIKIPEDIA';
 const DARK_ORANGE = '#7A2A10';
 
 /** The same seed draws the same poster, so strips of one export line up exactly. */
@@ -363,7 +363,7 @@ export function drawPoster(ctx: CanvasRenderingContext2D, L: PosterLayout, text:
   ctx.textAlign = 'left';
   ctx.fillText(text.date.toUpperCase(), inner.x + 1.6 * u, f.y);
   ctx.textAlign = 'right';
-  const credit = 'RABBIT HOLE · TOPICS FROM WIKIPEDIA';
+  const credit = 'STARFALL · TOPICS FROM WIKIPEDIA';
   const right = inner.x + inner.w - 1.6 * u;
   ctx.fillText(credit, right, f.y);
   const creditWidth = ctx.measureText(credit).width;

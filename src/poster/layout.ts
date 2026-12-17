@@ -113,7 +113,7 @@ export function posterFileName(hole: Hole, format: PosterFormat): string {
   const ids = trail(hole);
   const from = slug(hole.stars[ids[0]].title);
   const ends = ids.length === 1 ? from : `${from}-to-${slug(hole.stars[ids[ids.length - 1]].title)}`;
-  return `rabbit-hole-${ends}-${format}.png`;
+  return `starfall-${ends}-${format}.png`;
 }
 
 const inside = (x: number, y: number, r: number, box: Rect) => x - r >= box.x && y - r >= box.y && x + r <= box.x + box.w && y + r <= box.y + box.h;

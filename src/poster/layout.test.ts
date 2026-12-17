@@ -81,9 +81,9 @@ describe('poster words', () => {
   });
 
   it('names the file after both ends and the format', () => {
-    expect(posterFileName(trailOf(3, ['Moon', 'Tide', 'Spring tide']), 'a3')).toBe('rabbit-hole-moon-to-spring-tide-a3.png');
-    expect(posterFileName(trailOf(1), 'phone')).toBe('rabbit-hole-moon-phone.png');
-    expect(posterFileName(trailOf(2, ['Café', 'Œuvre & Co.']), 'phone')).toBe('rabbit-hole-cafe-to-oeuvre-co-phone.png');
+    expect(posterFileName(trailOf(3, ['Moon', 'Tide', 'Spring tide']), 'a3')).toBe('starfall-moon-to-spring-tide-a3.png');
+    expect(posterFileName(trailOf(1), 'phone')).toBe('starfall-moon-phone.png');
+    expect(posterFileName(trailOf(2, ['Café', 'Œuvre & Co.']), 'phone')).toBe('starfall-cafe-to-oeuvre-co-phone.png');
   });
 
   it('cuts a label with an ellipsis only when it does not fit', () => {

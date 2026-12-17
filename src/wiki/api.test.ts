@@ -84,7 +84,7 @@ describe('fetchRelated', () => {
     const out = await fetchRelated('Moon', new Set());
     expect(calls[0].url).toContain('gsrsearch=morelike%3AMoon');
     expect(calls[0].url).toContain('gsrlimit=20');
-    expect(new Headers(calls[0].init?.headers).get('Api-User-Agent')).toBe('RabbitHole/1.0');
+    expect(new Headers(calls[0].init?.headers).get('Api-User-Agent')).toBe('Starfall/1.0');
     expect(out).toHaveLength(6);
   });
 

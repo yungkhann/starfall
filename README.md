@@ -1,4 +1,4 @@
-# Rabbit Hole
+# Starfall
 
 Type a topic and fall through Wikipedia, six related articles at a time. Every article is a star in a
 riso-printed galaxy; diving into one warps you there and lays out the next six. Your path becomes a
@@ -63,7 +63,7 @@ It is a static site. When you want it public on Cloudflare Pages:
 
 ```bash
 npm run build
-npx wrangler pages deploy dist --project-name rabbit-hole
+npx wrangler pages deploy dist --project-name starfall
 ```
 
 ## Credits

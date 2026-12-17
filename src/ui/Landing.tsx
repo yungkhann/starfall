@@ -13,12 +13,11 @@ type Props = {
 function Wordmark() {
   const word = (
     <>
-      Rabbit<br />
-      <em>Hole</em>
+      Star<em>fall</em>
     </>
   );
   return (
-    <h1 className="wordmark enter" aria-label="Rabbit Hole">
+    <h1 className="wordmark enter" aria-label="Starfall">
       <span className="wordmark__layer wordmark__layer--blue" aria-hidden="true">{word}</span>
       <span className="wordmark__layer wordmark__layer--orange" aria-hidden="true">{word}</span>
       <span className="wordmark__layer wordmark__layer--paper" aria-hidden="true">{word}</span>
@@ -28,7 +27,7 @@ function Wordmark() {
 
 export function Landing({ starting, startingTitle, error, noGalaxy, onPick, onRandom }: Props) {
   return (
-    <section className="landing" aria-label="Start a rabbit hole">
+    <section className="landing" aria-label="Start a dive">
       <div className="landing__main">
         <p className="kicker enter">A Wikipedia star map</p>
         <Wordmark />

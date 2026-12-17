@@ -104,7 +104,7 @@ export default function App() {
   }, [phase, hole]);
 
   useEffect(() => {
-    document.title = hole ? `${hole.stars[hole.currentId].title} · Rabbit Hole` : 'Rabbit Hole';
+    document.title = hole ? `${hole.stars[hole.currentId].title} · Starfall` : 'Starfall';
   }, [hole]);
 
   const onWarp = useCallback((e: 'slam' | 'spawn' | 'done') => {

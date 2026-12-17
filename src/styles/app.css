@@ -56,6 +56,8 @@ button { cursor: pointer; }
 .wordmark {
   position: relative; display: grid; margin: 0; font-family: var(--serif); font-weight: 800; font-size: clamp(92px, 15.5vw, 236px);
   line-height: 0.8; letter-spacing: -0.045em; font-variation-settings: 'opsz' 144;
+  padding-bottom: 0.16em; /* room for the italic f's descender in "fall" */
+  white-space: nowrap;
 }
 .wordmark__layer { grid-area: 1 / 1; }
 .wordmark__layer--blue { color: var(--blue); transform: translate(6px, 5px); }
