@@ -9,7 +9,7 @@ export function Mark() {
         <circle cx="9" cy="9" r="8" fill="none" stroke="#F2EBDD" strokeWidth="1" />
         <circle cx="9" cy="9" r="4.2" fill="#FF5A1F" />
       </svg>
-      <span className="mark__word">Rabbit <i>Hole</i></span>
+      <span className="mark__word">Star<i>fall</i></span>
     </span>
   );
 }

@@ -22,7 +22,7 @@
   --serif: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
   --mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  /* motion (taste-skill tokens) */
+  /* motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --m-in: 150ms;
